@@ -1,4 +1,4 @@
-import { recommend } from './engine.js?v=c7cb70e';
+import { recommend } from './engine.js';
 import {
   state,
   saved,
@@ -26,9 +26,9 @@ import {
   selectGear,
   customForm,
   saveCustom,
-} from './equipment.js?v=bar-1';
+} from './equipment.js';
 import { tastes, icon, tasteArt } from './visuals.js';
-import { shareURL, readShare, makeCard } from './share.js?v=bar-1';
+import { shareURL, readShare, makeCard } from './share.js';
 const $ = (selector) => document.querySelector(selector);
 const dialog = $('#sheet');
 let tab = 'lab',

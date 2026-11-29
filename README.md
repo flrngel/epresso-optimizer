@@ -19,6 +19,8 @@ Each [machine profile](./data/machines.js) identifies the adjustable controls an
 
 ## Run locally
 
-Serve this directory over HTTP with `python3 -m http.server 8000` and open [localhost:8000](http://localhost:8000). GitHub Pages serves the root of `main`. There is no build step.
+Open `index.html` directly in your browser. The calculator and image export work offline. Open the published site to use the journal stored at the GitHub Pages address.
+
+After editing the JavaScript, equipment data or sharing artwork, run `sh scripts/build.sh` and commit the updated browser bundle. GitHub Pages serves the files at the root of `main`.
 
 The interface uses self-hosted DM Sans. Font licenses are included in [assets](./assets/).

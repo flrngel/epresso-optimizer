@@ -1,6 +1,9 @@
 import { siteURL, t, has } from './store.js';
 import { tastes } from './visuals.js';
 import { grinders } from './data/grinders.js';
+import photoURL from './assets/pour.webp';
+import qrURL from './assets/site-qr.png';
+import markURL from './assets/icon.svg';
 
 export function shareURL(shot) {
   const params = new URLSearchParams({ taste: shot.taste });
@@ -34,7 +37,7 @@ const loadImage = (src) =>
     const img = new Image();
     img.onload = () => resolve(img);
     img.onerror = reject;
-    img.src = new URL(src, import.meta.url);
+    img.src = src;
   });
 function wrap(ctx, text, x, y, width, step, lines = 2) {
   const words = text.trim().split(/\s+/);
@@ -52,9 +55,7 @@ function wrap(ctx, text, x, y, width, step, lines = 2) {
 }
 export async function makeCard(shot) {
   await document.fonts.ready;
-  const [photo, qr, mark] = await Promise.all(
-    ['./assets/pour.webp', './assets/site-qr.png', './assets/icon.svg'].map(loadImage),
-  );
+  const [photo, qr, mark] = await Promise.all([photoURL, qrURL, markURL].map(loadImage));
   const canvas = document.createElement('canvas');
   canvas.width = 1080;
   canvas.height = 1920;
