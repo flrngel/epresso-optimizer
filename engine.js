@@ -131,7 +131,7 @@ function cupMove(shot, records, closed) {
       ? `Choose a slightly ${longer ? 'larger' : 'smaller'} cup volume`
       : `Stop the shot a little ${longer ? 'later' : 'earlier'}`
     return tip('yield', title, taste.en,
-      closed ? `머신에서 음료량을 조금 ${longer ? '늘리기' : '줄이기'}` : `추출을 조금 ${longer ? '늦게' : '일찍'} 멈추기`,
+      closed ? `머신의 음료량을 조금 ${longer ? '늘려보세요' : '줄여보세요'}` : `조금 더 ${longer ? '길게' : '짧게'} 뽑아보세요`,
       taste.ko)
   }
   const comparable = records.filter(p => sameDose(shot, p) && grindLabel(shot.grind) === grindLabel(p.grind) && amount(p.yield) !== null)

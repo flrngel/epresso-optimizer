@@ -2,14 +2,14 @@
 
 [Open the espresso dial-in lab](https://flrngel.github.io/epresso-optimizer/)
 
-Taste an espresso, tap what you notice, and get one adjustment for the next shot. You can start without a scale or equipment profile. Add your machine, grinder, bean and measurements when you want a more specific suggestion. The lab opens in English or Korean according to your browser language, with a switch in the header.
+Taste an espresso, tap what you notice, and get one adjustment for the next shot. You can start without a scale or equipment profile. Add your machine, grinder, bean and measurements when you want a more specific suggestion. The lab opens in English or Korean according to your browser language, with a language switch under Settings.
 
 ## At the bar
 
-1. Choose your beans and equipment once. A machine with a known integrated grinder selects its matching dial. Pick the basket you actually use. You can also add a missing model and its native scale.
-2. Add any measured dose, cup weight, shot time or grind marking. A blank value stays unknown.
-3. Tap a taste to save the shot and see one change. **Prepare next shot** carries the recipe forward and clears the timer. Opposing tastes can narrow a yield target. A balanced shot becomes a recipe you can repeat.
-4. Open **Journal** to filter by bean, revisit an adjustment or share a shot as a vertical image or recipe link.
+1. Tap **Sour**, **Bitter** or **Balanced**. Open **Another taste** for weak, strong or uneven shots. Your choice saves the shot and shows one adjustment.
+2. Brew the next espresso and tap its taste on the same screen. Your next target carries forward and the timer clears. Returning to the lab restores the last suggestion for that setup.
+3. Open **Add shot details** if you want to include measurements, beans or equipment. A known integrated grinder is selected with its machine. Custom models and beans work here too.
+4. Open **History** to revisit recipes, or share a shot directly from its result.
 
 The journal, beans, custom equipment and unfinished recipes live in this browser’s local storage. Clearing site data removes them. The site runs entirely on GitHub Pages. A shared recipe link carries the selected shot’s labels and measurements in its URL fragment. The downloadable image includes a QR code back to the lab.
 
