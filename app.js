@@ -377,7 +377,7 @@ function sharedView() {
     (shared.grinderId && shared.grinderId === state.grinderId && has(shared.grind));
   sheet(
     t('Shared shot', '공유받은 샷'),
-    `<div class="detail-taste">${tasteArt(shared.taste)}<b>${tasteName(shared.taste)}</b></div><h3>${esc(beanTitle(shared))}</h3><p>${esc([shared.machineName, shared.grinderName].filter(Boolean).join(' · '))}</p><div class="stat-line">${stats(shared)}</div>${hasRecipe ? `<p class="sheet-note">${t('Bring the recipe into your lab. The grind setting carries over when your grinder matches.', '레시피를 내 장비로 가져와요. 같은 그라인더를 쓰면 분쇄 눈금도 적용돼요.')}</p>` : ''}<button class="primary full" data-act="shared-start">${hasRecipe ? t('Try this recipe', '내 장비로 이 레시피 써보기') : t('Dial in my own shot', '내 샷 조절하기')}</button>`,
+    `<div class="detail-taste">${tasteArt(shared.taste)}<b>${tasteName(shared.taste)}</b></div><h3>${esc(beanTitle(shared))}</h3><p>${esc([shared.machineName, shared.grinderName].filter(Boolean).join(' · '))}</p><div class="stat-line">${stats(shared)}</div>${shared.next ? `<div class="saved-tip"><div class="kicker">${t('Their next shot', '공유한 사람의 다음 샷')}</div><h3>${esc(t(shared.next, shared.nextKo || shared.next))}</h3></div>` : ''}${hasRecipe ? `<p class="sheet-note">${t('Bring the recipe into your lab. The grind setting carries over when your grinder matches.', '레시피를 내 장비로 가져와요. 같은 그라인더를 쓰면 분쇄 눈금도 적용돼요.')}</p>` : ''}<button class="primary full" data-act="shared-start">${hasRecipe ? t('Try this recipe', '내 장비로 이 레시피 써보기') : t('Dial in my own shot', '내 샷 조절하기')}</button>`,
     'shared',
   );
 }

@@ -4,6 +4,8 @@ import { grinders } from './data/grinders.js';
 
 export function shareURL(shot) {
   const params = new URLSearchParams({ taste: shot.taste });
+  params.set('next', shot.tip.title);
+  params.set('nextKo', shot.tip.ko.title);
   if (grinders.some((g) => g.id === shot.grinderId)) params.set('dial', shot.grinderId);
   for (const key of ['beanName', 'machineName', 'grinderName', 'dose', 'yield', 'time', 'grind']) {
     if (has(shot[key])) params.set(key, String(shot[key]).slice(0, 100));
@@ -15,6 +17,8 @@ export function readShare() {
   const p = new URLSearchParams(location.hash.slice(6));
   if (!Object.hasOwn(tastes, p.get('taste'))) return null;
   const shot = { taste: p.get('taste') };
+  shot.next = (p.get('next') || '').slice(0, 120);
+  shot.nextKo = (p.get('nextKo') || '').slice(0, 120);
   shot.grinderId = grinders.find((g) => g.id === p.get('dial'))?.id || '';
   for (const key of ['beanName', 'machineName', 'grinderName', 'grind'])
     shot[key] = (p.get(key) || '').slice(0, 100);
@@ -33,25 +37,18 @@ const loadImage = (src) =>
     img.src = new URL(src, import.meta.url);
   });
 function wrap(ctx, text, x, y, width, step, lines = 2) {
-  let line = '',
-    count = 0;
-  for (const word of Array.from(String(text))) {
-    if (ctx.measureText(line + word).width > width && line) {
-      ctx.fillText(line.trim(), x, y);
-      y += step;
-      if (++count >= lines - 1) {
-        const rest = Array.from(String(text)).slice(line.length).join('').trim();
-        let tail = rest;
-        while (tail.length && ctx.measureText(tail + '…').width > width) tail = tail.slice(0, -1);
-        ctx.fillText(tail === rest ? tail : tail + '…', x, y);
-        return y + step;
-      }
-      line = '';
+  const words = text.trim().split(/\s+/);
+  for (let row = 0; row < lines && words.length; row++) {
+    let line = words.shift();
+    while (words.length && ctx.measureText(line + ' ' + words[0]).width <= width) line += ' ' + words.shift();
+    const truncated = (row === lines - 1 && words.length > 0) || ctx.measureText(line).width > width;
+    if (truncated) {
+      while (line.length && ctx.measureText(line + '…').width > width) line = line.slice(0, -1);
+      line += '…';
     }
-    line += word;
+    ctx.fillText(line, x, y);
+    y += step;
   }
-  ctx.fillText(line.trim(), x, y);
-  return y + step;
 }
 export async function makeCard(shot) {
   await document.fonts.ready;
@@ -85,26 +82,42 @@ export async function makeCard(shot) {
   c.fillText(t(taste.en[0], taste.ko[0]), 66, 933);
   c.fillStyle = '#fff9ed';
   font(53, 700);
-  wrap(c, shot.beanName || t('My espresso', '나의 에스프레소'), 72, 1053, 925, 65);
+  wrap(c, shot.beanName || t('My espresso', '나의 에스프레소'), 72, 1030, 925, 62, 1);
+  c.fillStyle = '#ff9669';
+  font(30, 750);
+  c.fillText(t('NEXT SHOT', '다음 샷에서'), 72, 1150);
+  c.fillStyle = '#fff9ed';
+  font(57, 700);
+  wrap(c, t(shot.tip.title, shot.tip.ko.title), 72, 1230, 925, 67);
   const metrics = [
     ['Dose', '도징', shot.dose, ' g'],
     ['Yield', '추출량', shot.yield, ' g'],
     ['Time', '시간', shot.time, ' s'],
     ['Grind', '분쇄도', shot.grind, ''],
-  ];
+  ].filter((metric) => has(metric[2]));
+  const columnWidth = 936 / Math.max(1, metrics.length);
   metrics.forEach(([en, ko, v, u], index) => {
-    const x = 72 + (index % 2) * 485,
-      y = 1240 + Math.floor(index / 2) * 153;
+    const x = 72 + index * columnWidth,
+      y = 1410;
     c.fillStyle = '#c6c2b7';
     font(30);
     c.fillText(t(en, ko), x, y);
     c.fillStyle = '#fff9ed';
     font(54, 700);
-    c.fillText(has(v) ? String(v) + u : '—', x, y + 69, 440);
+    c.fillText(String(v) + u, x, y + 65, columnWidth - 18);
   });
+  if (!metrics.length) {
+    c.fillStyle = '#c6c2b7';
+    font(38, 500);
+    wrap(c, t(shot.tip.detail, shot.tip.ko.detail), 72, 1400, 930, 50, 3);
+  }
   c.fillStyle = '#cccbc2';
   font(31);
-  wrap(c, [shot.machineName, shot.grinderName].filter(Boolean).join('  /  '), 72, 1562, 920, 39);
+  const gear =
+    shot.machineId && shot.machineId === shot.grinderId
+      ? shot.machineName
+      : [shot.machineName, shot.grinderName].filter(Boolean).join('  /  ');
+  wrap(c, gear, 72, 1562, 920, 39);
   c.strokeStyle = '#514b42';
   c.lineWidth = 2;
   c.beginPath();
