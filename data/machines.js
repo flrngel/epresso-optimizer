@@ -144,16 +144,40 @@ export const machines = [
     source: 'https://www.delonghi.com/en/s/EC9885.M',
   },
   {
+    id: 'delonghi-magnifica-s', brand: 'De’Longhi', name: 'Magnifica S · ECAM22.110',
+    brew: 'auto', basket: 'unknown', controls: beanToCup, builtIn: 'delonghi-magnifica-s', fixedGrinder: true,
+    notes: 'Set strength with the front dial. Hold the cup button to save the drink quantity. Change the hopper dial one click while grinding and allow at least two coffees before judging.',
+    source: 'https://www.delonghi.com/en/s/ECAM22.110.B',
+  },
+  {
     id: 'delonghi-magnifica-evo', brand: "De’Longhi", name: 'Magnifica Evo · ECAM290',
     brew: 'auto', basket: 'unknown', controls: beanToCup, builtIn: 'delonghi-magnifica-evo', fixedGrinder: true,
     notes: 'Set aroma strength and save the amount in the cup. Adjust the grinder only while it runs, one click at a time. Assess after at least two coffees.',
     source: 'https://www.delonghi.com/en-us/s/ECAM290.21.B',
   },
   {
+    id: 'philips-2200', brand: 'Philips', name: '2200 Series · EP2220',
+    brew: 'auto', basket: 'unknown', controls: beanToCup, builtIn: 'philips-3200', fixedGrinder: true,
+    notes: 'My Coffee Choice sets aroma strength and amount. There are three strength levels, three temperature levels and a 12-position grinder.',
+    source: 'https://www.documents.philips.com/assets/20211224/987a5ff030c048739a99ae080101c0de.pdf',
+  },
+  {
     id: 'philips-3200', brand: 'Philips', name: '3200 Series / LatteGo · EP32xx',
     brew: 'auto', basket: 'unknown', controls: beanToCup, builtIn: 'philips-3200', fixedGrinder: true,
     notes: 'My Coffee Choice changes strength and drink length. Adjust the running grinder one notch, then allow two to three cups for the change.',
     source: 'https://www.documents.philips.com/assets/20211010/a77b58281fcc49a7b14badbd014a2243.pdf',
+  },
+  {
+    id: 'philips-5400', brand: 'Philips', name: '5400 Series LatteGo · EP5447',
+    brew: 'auto', basket: 'unknown', controls: beanToCup, builtIn: 'philips-3200', fixedGrinder: true,
+    notes: 'Set coffee length and one of five aroma strength levels in the drink customizer. Three temperature levels and 12 grind positions are available.',
+    source: 'https://www.documents.philips.com/assets/20220928/77ad30a793884c6fa1e9af1e0132dca4.pdf',
+  },
+  {
+    id: 'jura-e8-eb', brand: 'JURA', name: 'E8 · EB / SB (2020 generation)',
+    brew: 'auto', basket: 'unknown', controls: beanToCup, builtIn: 'jura-e8-eb', fixedGrinder: true,
+    notes: 'Hold the drink button for about two seconds to edit amount, strength or temperature. Adjust the grinder only while it is running.',
+    source: 'https://us.jura.com/-/media/global/pdf/manuals-global/home/E-Line-2020/E8-EB-SB/download_manual_E8_EB_SB.pdf',
   },
   {
     id: 'ninja-luxe-premier', brand: 'Ninja', name: 'Luxe Café Premier · ES601',
