@@ -4,7 +4,13 @@ The goal is a cup the drinker wants to repeat. A taste tap is enough to get a su
 
 ## Evidence and equipment coverage
 
-A community member analyzed 4,316 self-described setups on r/espresso and found the Breville Bambino paired with a DF54 particularly common among budget combinations. Self-selected forum owners also reported models missing from those counts. We use these observations to prioritize familiar home setups. Global household market share remains unknown. Each preset in the [machine catalog](./data/machines.js) and [grinder catalog](./data/grinders.js) carries its own manufacturer or product source. [Community setup analysis and discussion](https://www.reddit.com/r/espresso/comments/1sji2uz/i_analyzed_4000_respresso_setup_flairs/)
+A community member analyzed 4,316 self-described setups on r/espresso and found the Breville Bambino paired with a DF54 particularly common among budget combinations. Self-selected forum owners also reported models missing from those counts. We use these observations to prioritize familiar home setups. Global household market share remains unknown. [Community setup analysis and discussion](https://www.reddit.com/r/espresso/comments/1sji2uz/i_analyzed_4000_respresso_setup_flairs/)
+
+On November 28, 2026, the live Reddit and Baristapp table contained 5,284 reported setups. The catalog matched **both the machine and grinder family in 3,340 setups (63.2%)**. It matched the machine in 4,270 (80.8%) and the grinder in 3,967 (75.1%). Bambino Plus with DF54 appeared 192 times, Bambino with DF54 120 times, and Bambino with Encore ESP 67 times. Each row counts once. The figures describe this enthusiast sample and do not estimate household ownership. [Live setup table](https://gear.barist.app/set-up/) · [Matched labels and counts](./data/coverage.md)
+
+Model-specific controls come from the manuals and product pages linked in each preset. A Bambino, for example, lets the user control shot volume and manual pre-infusion. Its brew temperature is fixed. The JURA E8 EB lets the user save drink strength, amount and temperature. Bean-to-cup and capsule models are included even where the community sample contains few owners. [Machine catalog](./data/machines.js) · [Grinder catalog](./data/grinders.js)
+
+## Brewing evidence
 
 | Observation | How it changes the suggestion |
 | --- | --- |
