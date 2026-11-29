@@ -60,77 +60,92 @@ export async function makeCard(shot) {
   canvas.height = 1920;
   const c = canvas.getContext('2d');
   const font = (size, weight = 600) => (c.font = weight + ' ' + size + 'px "DM Sans", system-ui, sans-serif');
-  c.fillStyle = '#181612';
-  c.fillRect(0, 0, 1080, 1920);
-  const s = Math.max(1080 / photo.width, 870 / photo.height);
-  c.drawImage(photo, 1080 - photo.width * s, 0, photo.width * s, photo.height * s);
-  const fade = c.createLinearGradient(0, 550, 0, 900);
-  fade.addColorStop(0, '#18161200');
-  fade.addColorStop(1, '#181612');
-  c.fillStyle = fade;
-  c.fillRect(0, 550, 1080, 350);
-  c.drawImage(mark, 72, 72, 68, 68);
-  c.fillStyle = '#fff9ed';
-  font(56, 800);
-  c.fillText('Shotshift', 154, 127);
-  c.fillStyle = '#ff8755';
-  font(31, 800);
-  c.fillText(t('ESPRESSO JOURNAL', '에스프레소 기록'), 72, 798);
+  const margin = 72;
+  const width = canvas.width - 2 * margin;
+  const cream = '#f7f5ef';
+  const ink = '#2e251e';
+  const muted = '#63584b';
   const taste = tastes[shot.taste];
-  c.fillStyle = taste.color;
-  font(108, 800);
-  c.fillText(t(taste.en[0], taste.ko[0]), 66, 933);
-  c.fillStyle = '#fff9ed';
-  font(53, 700);
-  wrap(c, shot.beanName || t('My espresso', '나의 에스프레소'), 72, 1030, 925, 62, 1);
-  c.fillStyle = '#ff9669';
-  font(30, 750);
-  c.fillText(t('NEXT SHOT', '다음 샷에서'), 72, 1150);
-  c.fillStyle = '#fff9ed';
-  font(57, 700);
-  wrap(c, t(shot.tip.title, shot.tip.ko.title), 72, 1230, 925, 67);
+  c.fillStyle = cream;
+  c.fillRect(0, 0, canvas.width, canvas.height);
   const metrics = [
-    ['Dose', '도징', shot.dose, ' g'],
-    ['Yield', '추출량', shot.yield, ' g'],
-    ['Time', '시간', shot.time, ' s'],
-    ['Grind', '분쇄도', shot.grind, ''],
-  ].filter((metric) => has(metric[2]));
-  const columnWidth = 936 / Math.max(1, metrics.length);
-  metrics.forEach(([en, ko, v, u], index) => {
-    const x = 72 + index * columnWidth,
-      y = 1410;
-    c.fillStyle = '#c6c2b7';
-    font(30);
-    c.fillText(t(en, ko), x, y);
-    c.fillStyle = '#fff9ed';
-    font(54, 700);
-    c.fillText(String(v) + u, x, y + 65, columnWidth - 18);
-  });
-  if (!metrics.length) {
-    c.fillStyle = '#c6c2b7';
-    font(38, 500);
-    wrap(c, t(shot.tip.detail, shot.tip.ko.detail), 72, 1400, 930, 50, 3);
-  }
-  c.fillStyle = '#cccbc2';
-  font(31);
-  const gear =
-    shot.machineId && shot.machineId === shot.grinderId
-      ? shot.machineName
-      : [shot.machineName, shot.grinderName].filter(Boolean).join('  /  ');
-  wrap(c, gear, 72, 1562, 920, 39);
-  c.strokeStyle = '#514b42';
-  c.lineWidth = 2;
+    [t('Yield out', '추출량'), shot.yield, ' g'],
+    [t('Dose in', '원두량'), shot.dose, ' g'],
+    [t('Shot time', '추출 시간'), shot.time, ' s'],
+    [t('Grind setting', '분쇄 눈금'), shot.grind, ''],
+  ].filter(([, value]) => has(value));
+  const offset = metrics.length > 2 ? 0 : metrics.length ? 144 : 274;
+  const headerHeight = 555 + offset;
+  const scale = Math.max(canvas.width / photo.width, headerHeight / photo.height);
+  c.save();
   c.beginPath();
-  c.moveTo(72, 1663);
-  c.lineTo(1008, 1663);
-  c.stroke();
-  c.drawImage(qr, 72, 1712, 128, 128);
-  c.fillStyle = '#fff9ed';
-  font(38, 750);
-  c.fillText(t('Dial in your shot.', '내 샷도 맞춰 보기'), 230, 1766);
-  c.fillStyle = '#ff9b75';
-  font(29);
-  c.fillText('flrngel.github.io/epresso-optimizer', 230, 1821);
+  c.rect(0, 0, canvas.width, headerHeight);
+  c.clip();
+  c.drawImage(
+    photo,
+    canvas.width - photo.width * scale,
+    (headerHeight - photo.height * scale) * 0.49,
+    photo.width * scale,
+    photo.height * scale,
+  );
+  const shade = c.createLinearGradient(0, 0, 820, headerHeight);
+  shade.addColorStop(0, '#211912b8');
+  shade.addColorStop(1, '#21191200');
+  c.fillStyle = shade;
+  c.fillRect(0, 0, canvas.width, headerHeight);
+  c.restore();
+  c.drawImage(mark, margin, 68, 70, 70);
+  c.fillStyle = cream;
+  font(58, 800);
+  c.fillText('Shotshift.', 157, 124);
+  font(34, 650);
+  c.fillStyle = muted;
+  const serial = Number.isInteger(shot.number) ? ' #' + String(shot.number).padStart(2, '0') : '';
+  c.fillText(t('Espresso', '에스프레소') + serial, margin, 650 + offset);
+  c.fillStyle = ink;
+  font(80, 760);
+  wrap(c, shot.beanName || t('My espresso', '나의 에스프레소'), margin, 750 + offset, width, 88, 1);
+  const tasteLabel = t(taste.en[0], taste.ko[0]);
+  font(40, 700);
+  const badgeWidth = c.measureText(tasteLabel).width + 60;
+  c.fillStyle = taste.color;
+  c.beginPath();
+  c.roundRect(margin, 787 + offset, badgeWidth, 73, 24);
+  c.fill();
+  c.fillStyle = taste.ink;
+  c.fillText(tasteLabel, margin + 30, 837 + offset);
+  const columns = 2;
+  metrics.forEach(([name, value, unit], i) => {
+    const x = margin + (i % columns) * (width / columns);
+    const y = 949 + offset + Math.floor(i / columns) * 144;
+    c.fillStyle = muted;
+    font(33, 550);
+    c.fillText(name, x, y);
+    c.fillStyle = ink;
+    font(56, 690);
+    wrap(c, String(value) + unit, x, y + 66, width / columns - 28, 60, 1);
+  });
+  const gear = [shot.machineName, shot.grinderName].filter(Boolean).join(' · ');
+  if (gear) {
+    c.fillStyle = muted;
+    font(30, 500);
+    wrap(c, gear, margin, 1228, width, 37, 1);
+  }
+  c.fillStyle = ink;
+  c.fillRect(0, 1280, canvas.width, 350);
+  c.fillStyle = '#ffbc92';
+  font(35, 650);
+  c.fillText(t('Next shot', '다음 샷에서'), margin, 1377);
+  c.fillStyle = cream;
+  font(62, 730);
+  wrap(c, t(shot.tip.title, shot.tip.ko.title), margin, 1478, width, 76, 2);
+  c.drawImage(qr, margin, 1696, 158, 158);
+  c.fillStyle = ink;
+  font(41, 700);
+  c.fillText(t('Dial in your shot', '내 샷도 맞춰 보기'), 272, 1762);
+  c.fillStyle = muted;
+  font(33, 560);
+  c.fillText('flrngel.github.io/epresso-optimizer', 272, 1820);
   return new Promise((resolve, reject) =>
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Image export failed'))), 'image/png'),
   );

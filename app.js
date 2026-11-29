@@ -18,16 +18,17 @@ import {
   grinders,
   category,
   item,
-  basketLabels,
+  equipmentRow,
+  basketChoice,
   setupView,
   pickerBody,
   choices,
   selectGear,
   customForm,
   saveCustom,
-} from './equipment.js';
+} from './equipment.js?v=bar-1';
 import { tastes, icon, tasteArt } from './visuals.js';
-import { shareURL, readShare, makeCard } from './share.js';
+import { shareURL, readShare, makeCard } from './share.js?v=bar-1';
 const $ = (selector) => document.querySelector(selector);
 const dialog = $('#sheet');
 let tab = 'lab',
@@ -39,13 +40,16 @@ let tab = 'lab',
   shareSequence = 0,
   shared = null;
 const tabs = () => ({
-  lab: t('Dial-in lab', '샷 조절'),
-  journal: t('Journal', '샷 기록'),
-  gear: t('My setup', '내 장비'),
+  lab: t('Calculator', '계산기'),
+  journal: t('Journal', '기록'),
+  gear: t('Setup', '장비'),
 });
 const findShot = (id) => state.shots.find((s) => s.id === id);
 let lastTasteTap = -Infinity;
-let keepDetailsOpen = false;
+const desktop = matchMedia('(min-width: 880px)');
+let keepDetailsOpen = desktop.matches;
+let sheetBack = null;
+let sheetTrigger = null;
 let justFinishedId;
 const tasteName = (taste) => tastes[taste][state.language][0];
 const localTip = (shot) => (state.language === 'ko' && shot.tip?.ko ? shot.tip.ko : shot.tip);
@@ -58,7 +62,7 @@ const metricNames = () => ({
 const units = { dose: 'g', yield: 'g', time: 's', grind: '' };
 const metricIcons = { dose: 'scale', yield: 'droplet', time: 'timer', grind: 'grinder' };
 const shotNumber = (n) => '#' + String(n).padStart(2, '0');
-const beanTitle = (s) => s.beanName || t('Unnamed beans', '이름 없는 원두');
+const beanTitle = (s) => s.beanName || t('Espresso', '에스프레소');
 function fmtDate(value, short = false) {
   return new Intl.DateTimeFormat(state.language, {
     month: 'short',
@@ -80,19 +84,16 @@ function brand() {
   return `<img src="./assets/icon.svg" width="32" height="32" alt=""><span>Shotshift<span class="wordmark-dot">.</span></span>`;
 }
 function header() {
-  const home = tab === 'lab';
-  return `<div class="header-inner"><button class="brand" data-tab="lab" aria-label="Shotshift">${brand()}</button>
-    <div class="header-tools">
-      ${home && state.shots.length ? `<button class="nav-link" data-tab="journal">${icon('journal', 18)} ${t('History', '기록')}</button>` : ''}
-      ${home ? '' : `<button class="nav-link" data-tab="lab">${icon('back', 16)} ${t('Back to shot', '샷으로 돌아가기')}</button>`}
-      <button class="menu-button" data-act="menu" aria-label="${t('Settings', '설정')}">${icon('lab', 19)}</button>
-    </div></div>`;
+  const names = tabs();
+  return `<div class="header-inner"><button class="brand" data-tab="lab" aria-label="${t('Shotshift calculator', 'Shotshift 계산기')}">${brand()}</button>
+ <nav aria-label="${t('Navigation', '메뉴')}">${['lab', 'journal', 'gear'].map((k) => `<button data-tab="${k}" class="nav-item nav-${k}" ${tab === k ? 'aria-current="page"' : ''}>${icon({ lab: 'scale', journal: 'journal', gear: 'gear' }[k], 17)}<span>${names[k]}</span></button>`).join('')}
+ <button type="button" class="icon-button preferences" data-act="menu" aria-label="${t('Preferences', '환경 설정')}">${icon('lab', 19)}</button></nav></div>`;
 }
+
 function optionsMenu() {
   sheet(
     t('Settings', '설정'),
     `<div class="settings-list">
-  <button class="choice" data-tab="gear">${t('Machines, grinders & beans', '장비와 원두')}${icon('right', 16)}</button>
   <button class="choice" data-act="language">${t('Language', '언어')}<b>${t('한국어', 'English')}</b></button>
   <button class="choice" data-act="method">${t('How suggestions work', '추천 근거')}${icon('right', 16)}</button></div>`,
     'menu',
@@ -145,62 +146,58 @@ function changeProfile(edit) {
   }
 }
 function tasteButton(key, enabled) {
-  return `<button type="submit" name="taste" value="${key}" class="taste-key" ${enabled ? '' : 'disabled'}>${tasteArt(key)}<span>${tasteName(key)}</span></button>`;
+  return `<button name="taste" value="${key}" type="submit" class="taste-key" ${enabled ? '' : 'disabled'}>${tasteArt(key)}<span>${tasteName(key)}</span></button>`;
 }
-function tasteChoices(enabled) {
-  return `<section class="taste-stage" aria-labelledby="taste-label"><div class="stage-heading"><h2 id="taste-label">${t('How did it taste?', '이 샷의 맛은요?')}</h2>
-    <span id="entry-help" aria-live="polite">${enabled ? t('Tap a taste to calculate', '맛을 누르면 계산돼요') : t('Enter the yield first', '추출량을 먼저 입력하세요')}</span></div>
-    <div class="taste-keys">${['sour', 'balanced', 'bitter'].map((k) => tasteButton(k, enabled)).join('')}</div>
-    <details class="more-tastes"><summary>${t('Weak, strong or uneven?', '연하거나 진하거나, 맛이 섞였나요?')}${icon('down', 14)}</summary><div class="taste-keys">${['weak', 'strong', 'mixed'].map((k) => tasteButton(k, enabled)).join('')}</div></details></section>`;
+function tasteHint(d) {
+  if (validOutput(d))
+    return t('Choose a taste to get your next adjustment.', '맛을 고르면 다음 샷 목표가 나와요.');
+  return has(d.yield)
+    ? t('Use a yield between 0.1 and 1,000 g.', '추출량은 0.1~1,000 g 사이로 입력하세요.')
+    : t('Enter the weight in your cup to continue.', '잔에 받은 추출량을 먼저 입력하세요.');
+}
+function tasteChoices(d) {
+  const enabled = validOutput(d);
+  return `<section class="taste-stage" aria-labelledby="taste-label"><h2 id="taste-label">${t('How did it taste?', '어떤 맛이었나요?')}</h2><p id="entry-help" aria-live="polite">${tasteHint(d)}</p>
+ <div class="taste-keys">${['sour', 'balanced', 'bitter'].map((k) => tasteButton(k, enabled)).join('')}</div>
+ <details class="more-tastes"><summary>${t('More tastes', '다른 맛 선택')}${icon('down', 15)}</summary><div class="taste-keys">${['weak', 'strong', 'mixed'].map((k) => tasteButton(k, enabled)).join('')}</div></details></section>`;
+}
+function shotDetails() {
+  const m = item('machine');
+  return `<aside class="workbench"><details class="shot-details surface" ${keepDetailsOpen ? 'open' : ''}><summary>
+ <span class="bench-title">${icon('gear', 18)}${t('Beans & equipment', '원두와 장비')}</span>${icon('down', 16)}</summary>
+ <div class="detail-body">${['bean', 'machine', 'grinder'].map((k) => equipmentRow(k)).join('')}${m && !['auto', 'capsule'].includes(m.brew) ? basketChoice() : ''}</div></details>
+ ${state.shots.length ? `<button class="bench-history" data-tab="journal">${icon('journal', 17)}${t('Shot journal', '샷 기록')}<b>${state.shots.length}</b>${icon('right', 16)}</button>` : ''}</aside>`;
 }
 
-function shotDetails() {
-  const m = item('machine'),
-    fixed = m?.fixedGrinder && !(m.brew === 'auto' && state.customMachines.includes(m));
-  return `<details class="shot-details" ${keepDetailsOpen ? 'open' : ''}><summary>${icon('lab', 17)}<span>${t('Beans & equipment', '원두와 장비')}</span>${icon('down', 15)}</summary>
-    <div class="detail-body"><div class="quick-gear">${['bean', 'machine', 'grinder']
-      .map((k) => {
-        if (k === 'grinder' && fixed) return '';
-        const obj = item(k);
-        return `<button type="button" data-pick="${k}" class="gear-line">${icon(k === 'bean' ? 'bean' : k, 17)} <span>${category(k)}</span><b>${esc(obj?.name || t('Choose', '선택'))}</b>${icon('right', 14)}</button>`;
-      })
-      .join('')}</div>
-    ${
-      m && !['auto', 'capsule'].includes(m.brew)
-        ? `<label class="basket-line">${t('Basket', '바스켓')}<select id="basket">${Object.entries(basketLabels())
-            .map(([id, name]) => `<option value="${id}" ${id === state.basket ? 'selected' : ''}>${name}</option>`)
-            .join('')}</select></label>`
-        : ''
-    }
-    </div></details>`;
-}
 function numberText(v) {
   return Number.isFinite(Number(v)) ? String(Number(v)) : String(v);
 }
 function previousShot(s, d) {
   const tip = localTip(s),
-    balanced = s.taste === 'balanced';
-  const field = s.tip.field,
-    delta = field && has(s[field]) && has(s.tip.value);
-  const target = delta
-    ? `<div class="result-change"><span>${esc(numberText(s[field]))}</span><i aria-hidden="true">→</i><strong>${esc(numberText(s.tip.value))}</strong><small>${units[field] || t('setting', '눈금')}</small></div>`
+    balanced = s.taste === 'balanced',
+    field = s.tip.field;
+  const numeric = field && has(s[field]) && has(s.tip.value);
+  const unit = units[field] || t('setting', '눈금');
+  const target = numeric
+    ? `<div class="result-change"><span>${esc(numberText(s[field]))}<small>${unit}</small></span><i aria-hidden="true">→</i><strong>${esc(numberText(s.tip.value))}<small>${unit}</small></strong></div>`
     : '';
-  const recorded = stats(s);
-  return `<section class="result-ticket" aria-labelledby="result-title" id="result-ticket" tabindex="-1">
-    <div class="ticket-cap"><b>${icon(balanced ? 'check' : 'target', 17)} ${balanced ? t('Recipe saved', '레시피 저장됨') : t('Next adjustment', '다음 샷 목표')}</b><span>${t('Shot', '샷')} ${shotNumber(s.number)} · ${esc(tasteName(s.taste))}</span></div>
-    <div class="ticket-body"><h2 id="result-title">${delta ? esc(metricNames()[field]) : esc(tip.title)}</h2>${target}<p>${esc(tip.detail)}</p>
-    ${balanced && recorded ? `<div class="stat-line">${recorded}</div>` : ''}</div>
-    <div class="ticket-actions"><button type="button" data-share="${s.id}">${icon('share', 15)}${t('Share', '공유')}</button>${d.pendingId === s.id ? `<button type="button" data-undo="${s.id}">${t('Undo entry', '기록 취소')}</button>` : ''}</div>
-  </section>`;
+  return `<section class="result-ticket ${balanced ? 'finished' : ''}" id="result-ticket" tabindex="-1" aria-labelledby="result-title">
+ <div class="ticket-cap"><b>${icon(balanced ? 'check' : 'target', 17)} ${balanced ? t('Recipe saved', '레시피 저장됨') : t('Next adjustment', '다음 샷 목표')}</b><span>${shotNumber(s.number)} · ${esc(tasteName(s.taste))}</span></div>
+ <h2 id="result-title">${numeric ? esc(metricNames()[field]) : esc(tip.title)}</h2>${target}<p>${esc(tip.detail)}</p>
+ ${balanced && stats(s) ? `<div class="stat-line">${stats(s)}</div>` : ''}
+ <div class="ticket-actions"><button data-share="${s.id}">${icon('share', 16)} ${t('Share shot', '샷 공유')}</button>${d.pendingId === s.id ? `<button data-undo="${s.id}">${t('Undo entry', '기록 취소')}</button>` : ''}</div></section>`;
 }
 function meterField(d, key) {
-  const target = key === 'yield' && has(d.targetYield);
-  const hint = target ? numberText(d.targetYield) : { dose: '18.0', yield: '36.0', time: '28' }[key];
-  const required = key === 'yield';
-  return `<label class="scale-cell"><span class="cell-label">${esc(metricNames()[key])}${required ? `<i aria-hidden="true">•</i>` : ''}<small>${target ? t('target', '목표') : t('e.g.', '예시')}</small></span>
-    <span class="readout"><input type="number" min="0.1" max="1000" step="any" inputmode="decimal" autocomplete="off" enterkeyhint="${key === 'time' ? 'done' : 'next'}" data-metric="${key}" aria-label="${esc(metricNames()[key])}" ${required ? 'required' : ''} value="${esc(d[key])}" placeholder="${esc(hint)}"><span>${units[key]}</span></span>
-  </label>`;
+  const required = key === 'yield',
+    target = required && has(d.targetYield);
+  const example = { dose: '18', yield: '36', time: '28' }[key];
+  const placeholder = target
+    ? t(`Goal ${d.targetYield}`, `목표 ${d.targetYield}`)
+    : t(`e.g. ${example}`, `예: ${example}`);
+  return `<label class="scale-cell"><span class="cell-label">${icon(metricIcons[key], 17)}<b>${esc(metricNames()[key])}</b>${required ? `<small>${t('Required', '필수')}</small>` : ''}</span>
+ <span class="readout"><input data-metric="${key}" aria-label="${esc(metricNames()[key])}" ${required ? 'required' : ''} type="number" inputmode="decimal" enterkeyhint="${key === 'time' ? 'done' : 'next'}" min="0.1" max="1000" step="any" autocomplete="off" value="${esc(d[key])}" placeholder="${esc(placeholder)}"><span>${units[key]}</span></span></label>`;
 }
+
 function validOutput(d) {
   const n = Number(d.yield);
   return Number.isFinite(n) && n >= 0.1 && n <= 1000;
@@ -229,54 +226,70 @@ function grindEntry(d) {
 }
 function meter(d) {
   const capsule = item('machine')?.brew === 'capsule';
-  const fields = capsule ? ['yield', 'time'] : ['dose', 'yield', 'time'];
-  const target = has(d.targetYield) && !has(d.yield);
-  return `<div class="scale-panel">
-    <div class="scale-bar"><b>${icon('scale', 16)}${t('Shot measurements', '추출 측정값')}</b><span>SHOT ${shotNumber(nextNumber())}</span></div>
-    <div class="scale-cells" style="--cells:${fields.length}">${fields.map((k) => meterField(d, k)).join('')}</div>
-    ${capsule ? '' : ratioScale(d)}
-  </div>${has(d.targetYield) ? `<button class="confirm-yield" type="button" data-actual="${esc(d.targetYield)}" ${target ? '' : 'hidden'}>${icon('check', 15)}${t(`I measured ${d.targetYield} g`, `${d.targetYield} g 그대로 나왔어요`)}</button>` : ''}`;
+  const fields = capsule ? ['yield', 'time'] : ['yield', 'dose', 'time'];
+  return `<section class="scale-panel" aria-labelledby="measure-title"><div class="scale-bar"><h2 id="measure-title">${t('Shot measurements', '추출 수치')}</h2><span>${t('Shot', '샷')} ${shotNumber(nextNumber())}</span></div>
+ <div class="scale-cells" style="--cells:${fields.length}">${fields.map((k) => meterField(d, k)).join('')}</div>
+ ${has(d.targetYield) ? `<button class="confirm-yield" type="button" data-actual="${esc(d.targetYield)}" ${has(d.yield) ? 'hidden' : ''}>${icon('check', 16)}${t(`I measured ${d.targetYield} g`, `${d.targetYield} g 그대로 나왔어요`)}</button>` : ''}
+ ${capsule ? '' : ratioScale(d)}
+ ${grindEntry(d)}</section>`;
 }
 function lab() {
   const d = activeDraft(),
     previous = findShot(d.fromId);
-  const finished = previous && previous.taste === 'balanced' && justFinishedId === previous.id;
-  const bean = item('bean')?.name;
-  return `<article class="calculator" id="taste-panel" tabindex="-1">
-    <header class="calc-title"><div><h1>${previous ? t('Next shot', '다음 샷') : t('Shot calculator', '샷 계산기')}</h1><p>${bean ? esc(bean) : previous ? t('Based on your last espresso.', '직전 샷에서 이어지는 레시피예요.') : t('Measure your espresso, then choose its taste.', '방금 뽑은 샷의 수치를 넣고 맛을 고르세요.')}</p></div><div class="coffee-still" aria-hidden="true"></div></header>
-    ${previous ? previousShot(previous, d) : ''}
-    ${
-      finished
-        ? `<button class="primary new-measure" data-act="another">${icon('plus', 16)}${t('Measure another shot', '다음 샷 측정하기')}</button>`
-        : `<form id="measure-form">
-      ${meter(d)}
-      <div class="setup-strip">${grindEntry(d)}${shotDetails()}</div>
-      ${tasteChoices(validOutput(d))}
-    </form>`
-    }
-  </article>`;
+  const finished = previous?.taste === 'balanced' && justFinishedId === previous.id;
+  return `<article class="calculator" id="taste-panel" tabindex="-1"><header class="page-title"><h1>${t('Shot calculator', '샷 계산기')}</h1>
+ <p>${previous ? t('Continue from your last shot.', '지난 샷에서 이어서 조정하세요.') : t('Measure your espresso, then choose its taste.', '방금 뽑은 샷의 수치를 넣고 맛을 고르세요.')}</p></header>
+ <div class="work-layout"><div class="work-main">${previous ? previousShot(previous, d) : ''}${
+   finished
+     ? `<button class="primary new-measure" data-act="another">${icon('plus', 17)}${t('Measure another shot', '다음 샷 측정하기')}</button>`
+     : `<form id="measure-form" class="surface">${meter(d)}${tasteChoices(d)}</form>`
+ }</div>${shotDetails()}</div></article>`;
 }
+
 function nextNumber() {
   return (state.shots.at(-1)?.number || 0) + 1;
 }
 
 function timelineRow(s) {
-  return `<button class="journal-row" data-detail="${s.id}">${tasteArt(s.taste)}<span class="row-copy"><strong>${esc(beanTitle(s))}</strong><small>${fmtDate(s.createdAt)} <span>·</span> ${tasteName(s.taste)}</small></span>
-    <span class="row-metrics">${has(s.dose) && has(s.yield) ? esc(s.dose) + ' g / ' + esc(s.yield) + ' g' : ''}</span><span class="serial">${shotNumber(s.number)}</span>${icon('right', 16)}</button>`;
+  const measures = [has(s.dose) ? `${esc(s.dose)} g` : null, has(s.yield) ? `${esc(s.yield)} g` : null]
+    .filter(Boolean)
+    .join(' → ');
+  return `<button class="journal-row" data-detail="${s.id}">${tasteArt(s.taste)}<span class="row-copy"><strong>${s.beanName ? esc(s.beanName) : t('Espresso', '에스프레소')} <small>${shotNumber(s.number)}</small></strong><span>${esc(tasteName(s.taste))}<i>·</i>${new Intl.DateTimeFormat(state.language, { hour: 'numeric', minute: '2-digit' }).format(new Date(s.createdAt))}</span></span>
+ <span class="row-metrics">${measures}${has(s.time) ? `<small>${esc(s.time)} s</small>` : ''}</span>${icon('right', 16)}</button>`;
 }
-
 function journal() {
   const shots = [...state.shots].reverse(),
     refs = new Map(shots.map((s) => [s.beanId, beanTitle(s)]));
   if (!refs.has(journalFilter)) journalFilter = 'all';
-  const visible = journalFilter === 'all' ? shots : shots.filter((s) => s.beanId === journalFilter);
-  return `<section class="page-intro"><div class="eyebrow">${icon('journal', 16)} ${t('SHOT HISTORY', '샷 기록')}</div><h1>${t('Your journal', '나의 샷 기록')}</h1><p>${t('Revisit a good recipe or pick up an experiment where you left it.', '마음에 든 레시피를 다시 쓰거나 이전 샷에서 이어가세요.')}</p></section>
-    <div class="recent-heading"><strong>${visible.length} ${t(visible.length === 1 ? 'shot' : 'shots', '샷')}</strong>${shots.length ? `<select id="journal-filter" aria-label="${t('Filter by beans', '원두별 보기')}"><option value="all">${t('All beans', '모든 원두')}</option>${[...refs].map(([id, n]) => `<option value="${esc(id)}" ${id === journalFilter ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}</div>
-    ${visible.length ? `<section class="history-box">${visible.map(timelineRow).join('')}</section>` : `<section class="panel no-shots"><div class="gear-icon">${icon('cup', 26)}</div><h2>${t('Your first shot goes here.', '여기에 첫 샷이 쌓여요.')}</h2><p>${t('Taste your espresso and save it with one tap.', '에스프레소를 맛보고 한 번 눌러 기록하세요.')}</p><button class="primary" data-tab="lab">${t('Log a shot', '샷 기록하기')}</button></section>`}`;
+  const filtered = journalFilter === 'all' ? shots : shots.filter((s) => s.beanId === journalFilter);
+  const groups = new Map();
+  for (const s of filtered) {
+    const day = new Intl.DateTimeFormat(state.language, {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    }).format(new Date(s.createdAt));
+    if (!groups.has(day)) groups.set(day, []);
+    groups.get(day).push(s);
+  }
+  return `<header class="page-title"><h1>${t('Shot journal', '샷 기록')}</h1><p>${t('Revisit a recipe or continue dialing in.', '기록한 레시피를 열어 다시 추출하거나 조정을 이어가세요.')}</p></header>
+ ${shots.length ? `<div class="journal-tools"><b>${t(`${filtered.length} ${filtered.length === 1 ? 'shot' : 'shots'}`, `총 ${filtered.length}잔`)}</b>${refs.size > 1 ? `<label class="filter-label">${t('Beans', '원두')}<select id="journal-filter"><option value="all">${t('All beans', '전체')}</option>${[...refs].map(([id, n]) => `<option value="${esc(id)}" ${id === journalFilter ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>` : ''}</div>` : ''}
+ ${
+   filtered.length
+     ? [...groups]
+         .map(
+           ([day, items]) =>
+             `<section class="journal-day"><h2>${esc(day)}</h2><div class="surface history-box">${items.map(timelineRow).join('')}</div></section>`,
+         )
+         .join('')
+     : `<section class="surface no-shots">${icon('journal', 32)}<h2>${t('Your journal is empty', '아직 기록한 샷이 없어요')}</h2><p>${t('Enter the weight in your cup and choose a taste to save your first shot.', '추출량을 입력하고 맛을 고르면 첫 샷이 여기에 저장돼요.')}</p><button class="primary" data-tab="lab">${t('Log my first shot', '첫 샷 입력하기')}</button></section>`
+ }`;
 }
+
 function render() {
   document.documentElement.lang = state.language;
   $('#top').innerHTML = header();
+  $('#main').dataset.view = tab;
   $('#main').innerHTML = tab === 'lab' ? lab() : tab === 'gear' ? setupView() : journal();
   $('#footer').textContent = saved
     ? ''
@@ -294,8 +307,10 @@ function notify(msg) {
 function go(where, scroll = true) {
   if (!Object.hasOwn(tabs(), where)) return;
   closeSheet();
+  const url = location.pathname + location.search + (where === 'lab' ? '' : '#' + where);
+  if (location.pathname + location.search + location.hash !== url) history.pushState(null, '', url);
   tab = where;
-  keepDetailsOpen = false;
+  keepDetailsOpen = desktop.matches;
   render();
   if (scroll) window.scrollTo({ top: 0, behavior: 'instant' });
 }
@@ -326,11 +341,12 @@ function logShot(taste) {
   state.drafts[contextKey()] = { ...nextRecipe(shot), pendingId: shot.id };
   justFinishedId = taste === 'balanced' ? shot.id : null;
   lastTasteTap = performance.now();
-  keepDetailsOpen = false;
+  keepDetailsOpen = desktop.matches;
   persist();
   render();
   focusResult();
-  if (!saved) notify(t('Storage unavailable. Saved for this session.', '이 기록은 현재 세션에서만 유지돼요.'));
+  if (!saved)
+    notify(t('Storage unavailable. Saved for this session.', '이 기록은 현재 세션에서만 유지돼요.'));
 }
 
 function focusResult() {
@@ -363,7 +379,7 @@ function undo(id) {
   d.measurementDraft = true;
   state.drafts[contextKey()] = d;
   lastTasteTap = -Infinity;
-  keepDetailsOpen = false;
+  keepDetailsOpen = desktop.matches;
   persist();
   render();
   focusResult();
@@ -372,11 +388,27 @@ function undo(id) {
 function closeSheet() {
   if (dialog.open) dialog.close();
 }
-function sheet(title, body, kind) {
+function sheet(title, body, kind, back = null) {
+  if (!dialog.open) {
+    const trigger = document.activeElement;
+    sheetTrigger = trigger?.closest('button') || null;
+  }
+  sheetBack = back;
   sheetKind = kind;
+  dialog.dataset.kind = kind;
   $('#sheet-content').innerHTML =
-    `<div class="sheet-head"><h2 id="sheet-title">${title}</h2><button class="icon-button" aria-label="${t('Close', '닫기')}" data-act="close">${icon('close', 20)}</button></div>${body}`;
+    `<div class="sheet-head">${back ? `<button class="icon-button" aria-label="${t('Back', '뒤로')}" data-act="sheet-back">${icon('back', 18)}</button>` : ''}<h2 id="sheet-title">${title}</h2><button class="icon-button" aria-label="${t('Close', '닫기')}" data-act="close">${icon('close', 20)}</button></div>${body}`;
   if (!dialog.open) dialog.showModal();
+  const initial =
+    kind === 'pick'
+      ? $('#catalog-search')
+      : kind === 'custom'
+        ? dialog.querySelector('[name=name]')
+        : $('#sheet-title');
+  if (initial) {
+    if (initial.tagName === 'H2') initial.tabIndex = -1;
+    initial.focus({ preventScroll: true });
+  }
   dialog.scrollTop = 0;
 }
 
@@ -399,6 +431,7 @@ function releaseImage() {
 }
 let shareBlob;
 async function shareSheet(id) {
+  const back = dialog.open && sheetKind === 'detail' ? () => detail(id) : null;
   const s = findShot(id);
   if (!s) return;
   const seq = ++shareSequence;
@@ -409,13 +442,15 @@ async function shareSheet(id) {
     `<div class="share-layout"><div id="card-preview" class="card-preview">${icon('image', 30)}</div><div><h3>${esc(beanTitle(s))}</h3><p>${t('A vertical shot card for your story, or a link to this recipe.', '스토리용 세로 카드나 레시피 링크로 공유하세요.')}</p>
     <button class="primary full" id="share-image" data-image="${id}" disabled>${icon('image', 17)} ${t('Share image', '이미지 공유')}</button><button class="soft full" data-copy="${id}">${icon('link', 17)} ${t('Copy recipe link', '레시피 링크 복사')}</button></div></div>`,
     'share',
+    back,
   );
   try {
     const blob = await makeCard(s);
     if (seq !== shareSequence || !dialog.open || sheetKind !== 'share') return;
     cardURL = URL.createObjectURL(blob);
     shareBlob = blob;
-    $('#card-preview').innerHTML = `<img src="${cardURL}" alt="${t('Shot card preview', '샷 카드 미리보기')}">`;
+    $('#card-preview').innerHTML =
+      `<img src="${cardURL}" alt="${t('Shot card preview', '샷 카드 미리보기')}">`;
     const btn = $('#share-image');
     btn.disabled = false;
     if (!canShareFile()) btn.innerHTML = icon('image', 17) + t(' Save image', ' 이미지 저장');
@@ -458,6 +493,7 @@ async function copyLink(id) {
       t('Recipe link', '레시피 링크'),
       `<input class="copy-input" aria-label="${t('Recipe link', '레시피 링크')}" readonly value="${esc(url)}">`,
       'copy',
+      () => shareSheet(id),
     );
     $('.copy-input').select();
   }
@@ -497,6 +533,7 @@ function startShared() {
     persist();
   }
   closeSheet();
+  history.replaceState(null, '', location.pathname + location.search);
   go('lab');
   shared = null;
 }
@@ -504,8 +541,9 @@ function method() {
   sheet(
     t('How Shotshift works', 'Shotshift의 추천 기준'),
     `<p>${t('Your taste sets the goal. We change one control at a time and check earlier shots from the same bean, gear and basket. If one yield was sour and another bitter, we can try a weight between them.', '기준은 내 입맛이에요. 같은 원두·장비·바스켓에서 기록한 샷을 비교해 한 가지씩 조정해요. 두 추출량에서 각각 시고 썼다면 그 사이의 무게를 시도해요.')}</p><p>${t('Time helps interpret conventional shots. Grinder numbers use the selected model’s dial. Known pressurized baskets, automatic machines and capsules have separate rules.', '시간은 일반적인 샷의 흐름을 해석하는 데 써요. 눈금은 선택한 그라인더 기준이에요. 가압 바스켓, 전자동 머신, 캡슐에는 별도 규칙을 적용해요.')}</p>
-    <div class="saved-tip"><b>${machines.length} ${t('machine profiles', '개 머신 프로필')} · ${grinders.length} ${t('grinder profiles', '개 그라인더 프로필')}</b><p>${t('Each catalog entry links to its source under My setup.', '내 장비에서 모델별 출처를 열 수 있어요.')}</p></div><a class="source" href="https://github.com/flrngel/epresso-optimizer/blob/main/RESEARCH.md" target="_blank" rel="noopener noreferrer">${t('Read research and assumptions', '조사 자료와 계산 기준 보기')} ${icon('external', 15)}</a>`,
+    <div class="saved-tip"><b>${machines.length} ${t('machine profiles', '개 머신 프로필')} · ${grinders.length} ${t('grinder profiles', '개 그라인더 프로필')}</b><p>${t('Open model details in Setup for the manufacturer’s guide.', '내 장비에서 모델별 출처를 열 수 있어요.')}</p></div><a class="source" href="https://github.com/flrngel/epresso-optimizer/blob/main/RESEARCH.md" target="_blank" rel="noopener noreferrer">${t('Read research and assumptions', '조사 자료와 계산 기준 보기')} ${icon('external', 15)}</a>`,
     'method',
+    dialog.open && sheetKind === 'menu' ? optionsMenu : null,
   );
 }
 document.addEventListener('click', (e) => {
@@ -521,11 +559,12 @@ document.addEventListener('click', (e) => {
     const input = $('[data-metric="yield"]');
     input.value = a.actual;
     input.dispatchEvent(new Event('input', { bubbles: true }));
-    $('.taste-key')?.focus();
+    $('.taste-key')?.focus({ preventScroll: true });
   } else if (a.pick) {
     pickerKey = a.pick;
     keepDetailsOpen = !!$('.shot-details')?.open;
-    if (a.pick === 'bean' && !state.beans.length) sheet(t('Add beans', '원두 추가'), customForm('bean'), 'custom');
+    if (a.pick === 'bean' && !state.beans.length)
+      sheet(t('Add beans', '원두 추가'), customForm('bean'), 'custom');
     else sheet(category(a.pick), pickerBody(a.pick), 'pick');
   } else if (a.set) {
     changeProfile(() => selectGear(a.set, a.id));
@@ -536,6 +575,7 @@ document.addEventListener('click', (e) => {
       a.new === 'bean' ? t('Add beans', '원두 추가') : t('Add your model', '내 모델 등록'),
       customForm(a.new),
       'custom',
+      () => sheet(category(a.new), pickerBody(a.new), 'pick'),
     );
   } else if (a.next) prepare(findShot(a.next));
   else if (a.undo) undo(a.undo);
@@ -544,6 +584,7 @@ document.addEventListener('click', (e) => {
   else if (a.copy) copyLink(a.copy);
   else if (a.image) sendImage();
   else if (a.act === 'menu') optionsMenu();
+  else if (a.act === 'sheet-back') sheetBack?.();
   else if (a.act === 'close') closeSheet();
   else if (a.act === 'method') method();
   else if (a.act === 'shared-start') startShared();
@@ -568,7 +609,8 @@ document.addEventListener('change', (e) => {
     journalFilter = e.target.value;
     render();
   }
-  if (e.target.name === 'type' && $('#numeric-scale')) $('#numeric-scale').hidden = e.target.value !== 'stepped';
+  if (e.target.name === 'type' && $('#numeric-scale'))
+    $('#numeric-scale').hidden = e.target.value !== 'stepped';
 });
 document.addEventListener('input', (e) => {
   const input = e.target,
@@ -597,10 +639,7 @@ function syncReadings(d) {
   const enabled = validOutput(d);
   for (const key of document.querySelectorAll('.taste-key')) key.disabled = !enabled;
   const help = $('#entry-help');
-  if (help)
-    help.textContent = enabled
-      ? t('Tap a taste to calculate', '맛을 누르면 계산돼요')
-      : t('Enter the yield first', '추출량을 먼저 입력하세요');
+  if (help && help.textContent !== tasteHint(d)) help.textContent = tasteHint(d);
   const confirm = $('[data-actual]');
   if (confirm) confirm.hidden = has(d.yield);
 }
@@ -614,7 +653,7 @@ document.addEventListener('keydown', (e) => {
   else if (!validOutput(activeDraft())) $('[data-metric="yield"]').focus();
   else {
     e.target.blur();
-    $('.taste-key')?.focus();
+    $('.taste-key')?.focus({ preventScroll: true });
   }
 });
 
@@ -650,6 +689,14 @@ dialog.addEventListener('close', () => {
   releaseImage();
   shareBlob = null;
   sheetKind = '';
+  sheetBack = null;
+  if (sheetTrigger && !sheetTrigger.isConnected) {
+    const previous = sheetTrigger.dataset,
+      key = ['pick', 'detail', 'share', 'act', 'tab'].find((k) => previous[k]);
+    if (key)
+      document.querySelector(`[data-${key}="${CSS.escape(previous[key])}"]`)?.focus({ preventScroll: true });
+  }
+  sheetTrigger = null;
 });
 window.addEventListener('storage', (e) => {
   if (e.key === STORAGE_KEY) {
@@ -658,6 +705,18 @@ window.addEventListener('storage', (e) => {
     render();
   }
 });
-window.addEventListener('hashchange', sharedView);
-render();
-sharedView();
+function restoreLocation() {
+  closeSheet();
+  tab = location.hash === '#journal' ? 'journal' : location.hash === '#gear' ? 'gear' : 'lab';
+  keepDetailsOpen = desktop.matches;
+  render();
+  sharedView();
+  if (!dialog.open) window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', restoreLocation);
+desktop.addEventListener('change', () => {
+  keepDetailsOpen = desktop.matches;
+  const panel = $('.shot-details');
+  if (panel) panel.open = keepDetailsOpen;
+});
+restoreLocation();

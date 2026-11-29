@@ -53,36 +53,46 @@ const controlsKo = {
   'Brew head preheat': '추출부 예열',
   'Capsule choice': '캡슐 선택',
 };
-function gearName(key) {
-  return label(item(key)) || (key === 'bean' ? t('Unnamed beans', '이름 없는 원두') : t('Unspecified', '미지정'));
+function grinderLocked() {
+  const m = item('machine');
+  return Boolean(m?.fixedGrinder && !(m.brew === 'auto' && state.customMachines.includes(m)));
+}
+function basketChoice() {
+  return `<label class="basket-line"><span>${t('Basket', '바스켓')}</span><select id="basket">${optionList(basketLabels(), state.basket)}</select></label>`;
+}
+function equipmentRow(k, withNotes = false) {
+  const obj = item(k),
+    locked = k === 'grinder' && grinderLocked(),
+    m = item('machine');
+  const name = obj
+    ? label(obj)
+    : locked
+      ? m?.brew === 'capsule'
+        ? t('Capsule coffee', '캡슐 커피')
+        : t('Built in', '머신 내장')
+      : t('Choose', '선택하기');
+  const text = `<span class="gear-glyph">${icon(titles[k], 20)}</span>${obj || locked ? `<span class="gear-copy"><small>${category(k)}</small><strong>${esc(name)}</strong></span>` : `<span class="gear-copy"><strong>${category(k)}</strong></span><span class="gear-action">${t('Choose', '선택')}</span>`}`;
+  const row = locked
+    ? `<div class="equipment-row">${text}${icon('lock', 15)}</div>`
+    : `<button type="button" class="equipment-row" data-pick="${k}">${text}${icon('right', 16)}</button>`;
+  if (!withNotes || !obj) return row;
+  const desc =
+    k === 'machine' ? brewLabels()[obj.brew] : k === 'grinder' ? obj.scale : roastNames()[obj.roast];
+  if (!desc && !obj.controls?.length && !obj.notes && !obj.source) return row;
+  return (
+    row +
+    `<details class="model-notes"><summary>${k === 'bean' ? t('Roast level', '로스팅 정도') : t('Profile details', '모델 정보')}${icon('down', 14)}</summary><div>
+    ${desc ? `<p>${esc(desc)}</p>` : ''}${obj.controls?.length ? `<p>${obj.controls.map((c) => esc(t(c, controlsKo[c] || c))).join(' · ')}</p>` : ''}
+    ${obj.notes ? `<p lang="en">${esc(obj.notes)}</p>` : ''}
+    ${obj.source ? `<a class="source" target="_blank" rel="noopener noreferrer" href="${esc(obj.source)}">${t('Manufacturer guide', '제조사 자료')}${icon('external', 14)}</a>` : ''}</div></details>`
+  );
 }
 function setupView() {
   const m = item('machine');
-  return `<section class="page-intro"><div class="eyebrow">${icon('gear', 16)} ${t('YOUR WORKBENCH', '나의 작업대')}</div>
-    <h1>${t('My setup', '내 장비와 원두')}</h1><p>${t('Pick your equipment once for advice that matches its controls.', '내 장비를 한 번 선택하면 실제로 조절할 수 있는 값에 맞춰 안내해요.')}</p></section>
-    <div class="setup-grid">${['machine', 'grinder', 'bean']
-      .map((k) => {
-        const obj = item(k),
-          customAuto = m?.brew === 'auto' && state.customMachines.includes(m);
-        const locked = k === 'grinder' && m?.fixedGrinder && !customAuto;
-        const desc =
-          k === 'grinder'
-            ? obj?.scale
-            : k === 'machine'
-              ? brewLabels()[obj?.brew]
-              : obj?.roast
-                ? roastNames()[obj.roast]
-                : '';
-        return `<section class="panel gear-card"><div class="gear-icon">${icon(titles[k], 27)}</div><div class="kicker">${category(k)}</div><h2>${esc(locked && !obj ? t('Capsule coffee', '캡슐 커피') : gearName(k))}</h2>
-        ${desc ? `<p>${esc(desc)}</p>` : ''}
-        ${obj?.controls?.length ? `<div class="tags">${obj.controls.map((c) => `<span>${esc(t(c, controlsKo[c] || c))}</span>`).join('')}</div>` : ''}
-        ${obj?.notes ? `<details><summary>${t('Model notes', '모델 설명 (영어)')}</summary><p>${esc(obj.notes)}</p></details>` : ''}
-        ${obj?.source ? `<a class="source" target="_blank" rel="noopener noreferrer" href="${esc(obj.source)}">${t('Manufacturer guide', '제조사 자료')} ${icon('external', 14)}</a>` : ''}
-        ${locked ? `<span class="muted">${t('Paired with this machine', '머신에 포함되어 있어요')}</span>` : `<button class="soft gear-pick" data-pick="${k}">${icon(obj ? 'edit' : 'plus', 16)} ${obj ? t('Change', '변경') : t('Choose', '선택')} ${category(k)}</button>`}</section>`;
-      })
-      .join('')}</div>
-    ${m?.brew === 'capsule' || m?.brew === 'auto' ? '' : `<div class="panel basket-panel"><div><h3>${t('Basket in use', '현재 사용하는 바스켓')}</h3><p>${t('Basket pressure changes how to interpret shot time.', '가압 여부에 따라 추출 시간을 다르게 해석해요.')}</p></div><select aria-label="${t('Basket in use', '사용하는 바스켓')}" id="basket">${optionList(basketLabels(), state.basket)}</select></div>`}
-    <button class="primary" data-tab="lab">${icon('lab', 18)} ${t('Back to dial-in', '샷 조절로 돌아가기')}</button>`;
+  return `<header class="page-title"><h1>${t('My setup', '원두와 장비')}</h1><p>${t('Choose what you brew with. We’ll remember it for the next shot.', '사용 중인 원두와 장비를 선택하세요. 다음 샷에도 그대로 적용돼요.')}</p></header>
+    <section class="gear-page surface">${['bean', 'machine', 'grinder'].map((k) => `<div class="gear-item">${equipmentRow(k, true)}</div>`).join('')}
+    ${!['auto', 'capsule'].includes(m?.brew) ? basketChoice() : ''}</section>
+    <button class="primary return-calc" data-tab="lab">${icon('scale', 17)}${t('Open calculator', '샷 계산기로')}</button>`;
 }
 function roastNames() {
   return {
@@ -93,8 +103,8 @@ function roastNames() {
   };
 }
 function pickerBody(k) {
-  return `<label class="search-box">${icon('search', 19)}<input id="catalog-search" type="search" autocomplete="off" placeholder="${k === 'bean' ? t('Find saved beans', '저장한 원두 찾기') : t('Search brand or model', '브랜드 또는 모델 검색')}"></label>
-    <div class="picker-list" id="choices">${choices(k, '')}</div>
+  return `<label class="search-box">${icon('search', 19)}<input aria-label="${esc(category(k))} ${t('search', '검색')}" id="catalog-search" type="search" autocomplete="off" placeholder="${k === 'bean' ? t('Find saved beans', '저장한 원두 찾기') : t('Search brand or model', '브랜드 또는 모델 검색')}"></label>
+    <div class="picker-list" aria-label="${esc(category(k))}" id="choices">${choices(k, '')}</div>
     <button class="soft full" data-new="${k}">${icon('plus', 17)} ${k === 'bean' ? t('Add beans', '원두 추가') : t('Add my own model', '직접 모델 등록')}</button>`;
 }
 const normalize = (value) =>
@@ -134,7 +144,8 @@ function selectGear(k, id) {
     else if (next?.fixedGrinder || prev?.fixedGrinder || (prev?.builtIn && prev.builtIn === state.grinderId))
       state.grinderId = '';
     state.basket =
-      state.baskets[id] || (['pressurized', 'unpressurized'].includes(next?.basket) ? next.basket : 'unknown');
+      state.baskets[id] ||
+      (['pressurized', 'unpressurized'].includes(next?.basket) ? next.basket : 'unknown');
   }
   state[k + 'Id'] = id;
   persist();
@@ -143,7 +154,7 @@ function customForm(k) {
   const input = (key, title, options = '') =>
     `<label class="form-row">${title}<input name="${key}" ${options}></label>`;
   return `<form id="custom-form" data-kind="${k}">
-    ${input('name', k === 'bean' ? t('Bean or blend name', '원두 또는 블렌드 이름') : t('Brand and model', '브랜드와 모델명'), 'required maxlength="80" autocomplete="off"')}
+    ${input('name', k === 'bean' ? t('Bean or blend name', '원두 이름') : t('Brand and model', '브랜드와 모델명'), 'required maxlength="80" autocomplete="off"')}
     ${k === 'bean' ? `<label class="form-row">${t('Roast', '배전도')}<select name="roast">${optionList(roastNames(), 'unknown')}</select></label>` : ''}
     ${
       k === 'machine'
@@ -191,7 +202,9 @@ function saveCustom(k, form) {
       for (const key of ['min', 'max', 'step']) if (data.get(key) !== '') obj[key] = Number(data.get(key));
       if ((obj.min != null && obj.max != null && obj.min >= obj.max) || (obj.step != null && obj.step <= 0)) {
         const el = form.elements[obj.step != null && obj.step <= 0 ? 'step' : 'max'];
-        el.setCustomValidity(t('Check the dial limits and click size.', '눈금 범위와 클릭 간격을 확인하세요.'));
+        el.setCustomValidity(
+          t('Check the dial limits and click size.', '눈금 범위와 클릭 간격을 확인하세요.'),
+        );
         form.reportValidity();
         return false;
       }
@@ -210,12 +223,12 @@ export {
   grinders,
   category,
   item,
-  gearName,
   setupView,
+  equipmentRow,
+  basketChoice,
   pickerBody,
   choices,
   selectGear,
   customForm,
   saveCustom,
-  basketLabels,
 };
