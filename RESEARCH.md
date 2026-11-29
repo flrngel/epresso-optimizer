@@ -1,6 +1,6 @@
 # How the next shot is chosen
 
-The goal is a cup the drinker wants to repeat. A taste tap is enough to get a suggestion. Logging the coffee, equipment and measurements lets the calculator give a more specific target and use earlier results.
+The goal is a cup the drinker wants to repeat. Enter the measured cup weight, then select the taste. Adding the dry dose, time, grinder setting and equipment gives the calculator more context for the next target.
 
 ## Evidence and equipment coverage
 

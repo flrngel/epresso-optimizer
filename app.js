@@ -99,23 +99,34 @@ function optionsMenu() {
   );
 }
 function nextRecipe(s) {
-  const d = { fromId: s.id, prepared: true };
-  for (const k of ['dose', 'yield', 'grind']) if (has(s[k])) d[k] = s[k];
-  if (s.tip.field && has(s.tip.value)) d[s.tip.field] = s.tip.value;
-  else if (['yield', 'grind'].includes(s.tip.kind)) delete d[s.tip.kind];
+  const d = { fromId: s.id, prepared: true, measurementDraft: true };
+  for (const k of ['dose', 'grind']) if (has(s[k])) d[k] = s[k];
+  if (s.tip.kind === 'grind') {
+    if (has(s.tip.value)) d.grind = s.tip.value;
+    else delete d.grind;
+  }
+  const target = s.tip.field === 'yield' ? s.tip.value : s.tip.kind === 'yield' ? null : s.yield;
+  if (has(target)) d.targetYield = target;
   return d;
 }
 function activeDraft() {
-  const d = draft(),
-    previous = findShot(d.pendingId);
-  // Earlier releases kept the last shot's inputs until Prepare was tapped.
-  if (previous && d.fromId !== previous.id) {
-    Object.keys(d).forEach((key) => delete d[key]);
-    Object.assign(d, nextRecipe(previous), { pendingId: previous.id });
-    persist();
-  }
-  return d;
+  const d = draft();
+  if (d.measurementDraft) return d;
+  const previous = findShot(d.pendingId) || findShot(d.fromId);
+  if (!previous && !d.prepared) return d;
+  // Older drafts and imported recipes prefilled the suggested cup weight.
+  // Preserve a measured edit, but ask for confirmation of an inherited target.
+  const migrated = previous
+    ? { ...nextRecipe(previous), pendingId: d.pendingId }
+    : { ...d, targetYield: d.yield, measurementDraft: true };
+  if (!previous) delete migrated.yield;
+  Object.assign(migrated, d.edited || {});
+  if (d.edited) migrated.edited = d.edited;
+  state.drafts[contextKey()] = migrated;
+  persist();
+  return migrated;
 }
+
 function changeProfile(edit) {
   const before = activeDraft(),
     oldKey = contextKey(),
@@ -133,22 +144,25 @@ function changeProfile(edit) {
     persist();
   }
 }
-function tasteRow(key) {
-  return `<button class="flavor-row" data-taste="${key}">${tasteArt(key)}<strong>${tasteName(key)}</strong>${icon('right', 17)}</button>`;
+function tasteButton(key, enabled) {
+  return `<button type="submit" name="taste" value="${key}" class="taste-key" ${enabled ? '' : 'disabled'}>${tasteArt(key)}<span>${tasteName(key)}</span></button>`;
 }
-function tasteChoices() {
-  return `<div class="flavor-list">${['sour', 'bitter', 'balanced'].map(tasteRow).join('')}</div>
-    <details class="more-flavors"><summary>${t('Another taste', '다른 맛')}${icon('down', 14)}</summary><div class="flavor-list">${['weak', 'strong', 'mixed'].map(tasteRow).join('')}</div></details>`;
+function tasteChoices(enabled) {
+  return `<section class="taste-stage" aria-labelledby="taste-label"><div class="stage-heading"><h2 id="taste-label">${t('How did it taste?', '이 샷의 맛은요?')}</h2>
+    <span id="entry-help" aria-live="polite">${enabled ? t('Tap a taste to calculate', '맛을 누르면 계산돼요') : t('Enter the yield first', '추출량을 먼저 입력하세요')}</span></div>
+    <div class="taste-keys">${['sour', 'balanced', 'bitter'].map((k) => tasteButton(k, enabled)).join('')}</div>
+    <details class="more-tastes"><summary>${t('Weak, strong or uneven?', '연하거나 진하거나, 맛이 섞였나요?')}${icon('down', 14)}</summary><div class="taste-keys">${['weak', 'strong', 'mixed'].map((k) => tasteButton(k, enabled)).join('')}</div></details></section>`;
 }
-function shotDetails(d, previous) {
+
+function shotDetails() {
   const m = item('machine'),
     fixed = m?.fixedGrinder && !(m.brew === 'auto' && state.customMachines.includes(m));
-  return `<details class="shot-details" ${keepDetailsOpen ? 'open' : ''}><summary>${icon('lab', 17)}<span>${previous ? t('Edit next shot details', '다음 샷 정보 수정') : t('Add shot details', '샷 정보 추가')}</span>${icon('down', 15)}</summary>
+  return `<details class="shot-details" ${keepDetailsOpen ? 'open' : ''}><summary>${icon('lab', 17)}<span>${t('Beans & equipment', '원두와 장비')}</span>${icon('down', 15)}</summary>
     <div class="detail-body"><div class="quick-gear">${['bean', 'machine', 'grinder']
       .map((k) => {
         if (k === 'grinder' && fixed) return '';
         const obj = item(k);
-        return `<button data-pick="${k}" class="gear-line">${icon(k === 'bean' ? 'bean' : k, 17)} <span>${category(k)}</span><b>${esc(obj?.name || t('Choose', '선택'))}</b>${icon('right', 14)}</button>`;
+        return `<button type="button" data-pick="${k}" class="gear-line">${icon(k === 'bean' ? 'bean' : k, 17)} <span>${category(k)}</span><b>${esc(obj?.name || t('Choose', '선택'))}</b>${icon('right', 14)}</button>`;
       })
       .join('')}</div>
     ${
@@ -158,59 +172,92 @@ function shotDetails(d, previous) {
             .join('')}</select></label>`
         : ''
     }
-    ${recipeFields(d)}</div></details>`;
+    </div></details>`;
+}
+function numberText(v) {
+  return Number.isFinite(Number(v)) ? String(Number(v)) : String(v);
+}
+function previousShot(s, d) {
+  const tip = localTip(s),
+    balanced = s.taste === 'balanced';
+  const field = s.tip.field,
+    delta = field && has(s[field]) && has(s.tip.value);
+  const target = delta
+    ? `<div class="result-change"><span>${esc(numberText(s[field]))}</span><i aria-hidden="true">→</i><strong>${esc(numberText(s.tip.value))}</strong><small>${units[field] || t('setting', '눈금')}</small></div>`
+    : '';
+  const recorded = stats(s);
+  return `<section class="result-ticket" aria-labelledby="result-title" id="result-ticket" tabindex="-1">
+    <div class="ticket-cap"><b>${icon(balanced ? 'check' : 'target', 17)} ${balanced ? t('Recipe saved', '레시피 저장됨') : t('Next adjustment', '다음 샷 목표')}</b><span>${t('Shot', '샷')} ${shotNumber(s.number)} · ${esc(tasteName(s.taste))}</span></div>
+    <div class="ticket-body"><h2 id="result-title">${delta ? esc(metricNames()[field]) : esc(tip.title)}</h2>${target}<p>${esc(tip.detail)}</p>
+    ${balanced && recorded ? `<div class="stat-line">${recorded}</div>` : ''}</div>
+    <div class="ticket-actions"><button type="button" data-share="${s.id}">${icon('share', 15)}${t('Share', '공유')}</button>${d.pendingId === s.id ? `<button type="button" data-undo="${s.id}">${t('Undo entry', '기록 취소')}</button>` : ''}</div>
+  </section>`;
+}
+function meterField(d, key) {
+  const target = key === 'yield' && has(d.targetYield);
+  const hint = target ? numberText(d.targetYield) : { dose: '18.0', yield: '36.0', time: '28' }[key];
+  const required = key === 'yield';
+  return `<label class="scale-cell"><span class="cell-label">${esc(metricNames()[key])}${required ? `<i aria-hidden="true">•</i>` : ''}<small>${target ? t('target', '목표') : t('e.g.', '예시')}</small></span>
+    <span class="readout"><input type="number" min="0.1" max="1000" step="any" inputmode="decimal" autocomplete="off" enterkeyhint="${key === 'time' ? 'done' : 'next'}" data-metric="${key}" aria-label="${esc(metricNames()[key])}" ${required ? 'required' : ''} value="${esc(d[key])}" placeholder="${esc(hint)}"><span>${units[key]}</span></span>
+  </label>`;
+}
+function validOutput(d) {
+  const n = Number(d.yield);
+  return Number.isFinite(n) && n >= 0.1 && n <= 1000;
+}
+function ratioPosition(d) {
+  if (!(Number(d.dose) > 0 && Number(d.yield) > 0)) return null;
+  return Math.max(0, Math.min(100, ((Number(d.yield) / Number(d.dose) - 1) * 100) / 3));
+}
+function meanFlow(d) {
+  return validOutput(d) && Number(d.time) > 0 ? (Number(d.yield) / Number(d.time)).toFixed(2) + ' g/s' : '—';
+}
+function ratioScale(d) {
+  const pos = ratioPosition(d);
+  return `<div class="scale-ratio"><div class="ratio-value"><span>${t('Brew ratio', '추출 비율')}</span><output data-ratio>${ratio(d)}</output></div>
+    <div class="ruler" aria-hidden="true"><div class="rule-ticks"><i data-marker ${pos === null ? 'hidden' : `style="left:${pos}%"`}></i></div><div class="tick-labels"><span>1:1</span><span>1:2</span><span>1:3</span><span>1:4</span></div></div><div class="flow-value"><span>${t('Avg. flow', '평균 유량')}</span><output data-flow>${meanFlow(d)}</output></div></div>`;
+}
+function grindEntry(d) {
+  const m = item('machine'),
+    g = item('grinder');
+  if (m?.brew === 'capsule' || (m?.fixedGrinder && !g)) return '';
+  const stepped = g?.type === 'stepped' && [g.min, g.max, g.step].every(Number.isFinite) && g.step > 0;
+  const attrs = stepped
+    ? `type="number" inputmode="decimal" min="${g.min}" max="${g.max}" step="${g.step}"`
+    : 'type="text" maxlength="24"';
+  return `<label class="grind-line">${icon('grinder', 17)}<span>${metricNames().grind}</span><input ${attrs} data-metric="grind" aria-label="${metricNames().grind}" enterkeyhint="done" autocomplete="off" value="${esc(d.grind)}" placeholder="${t('Optional', '선택 입력')}"></label>`;
+}
+function meter(d) {
+  const capsule = item('machine')?.brew === 'capsule';
+  const fields = capsule ? ['yield', 'time'] : ['dose', 'yield', 'time'];
+  const target = has(d.targetYield) && !has(d.yield);
+  return `<div class="scale-panel">
+    <div class="scale-bar"><b>${icon('scale', 16)}${t('Shot measurements', '추출 측정값')}</b><span>SHOT ${shotNumber(nextNumber())}</span></div>
+    <div class="scale-cells" style="--cells:${fields.length}">${fields.map((k) => meterField(d, k)).join('')}</div>
+    ${capsule ? '' : ratioScale(d)}
+  </div>${has(d.targetYield) ? `<button class="confirm-yield" type="button" data-actual="${esc(d.targetYield)}" ${target ? '' : 'hidden'}>${icon('check', 15)}${t(`I measured ${d.targetYield} g`, `${d.targetYield} g 그대로 나왔어요`)}</button>` : ''}`;
 }
 function lab() {
   const d = activeDraft(),
-    previous = findShot(d.fromId),
-    r = previous && localTip(previous);
-  const balanced = previous?.taste === 'balanced';
-  const name = item('bean')?.name;
-  const badge = previous
-    ? `${tasteArt(previous.taste)}<span>${esc(tasteName(previous.taste))} · ${t('Saved', '기록됨')}</span>`
-    : '';
-  return `<article class="shot-flow" id="taste-panel" tabindex="-1">
-    <div class="flow-head ${previous ? 'has-result' : ''}">
-      ${previous ? `<div class="flow-kicker">${balanced ? t('DIALED IN', '내 레시피') : t('FOR YOUR NEXT SHOT', '다음 샷에서')}${name ? ' · ' + esc(name) : ''}</div>` : ''}
-      <h1>${balanced ? t('You found your shot.', '입맛에 맞는 샷을 찾았어요.') : r ? esc(r.title) : t('How was your espresso?', '에스프레소 맛이 어땠나요?')}</h1>
-      <p>${r ? esc(r.detail) : t('Pick a taste. Get one thing to change.', '맛을 고르면 다음 샷에서 바꿀 한 가지를 알려드려요.')}</p>
-    </div>
-    <div class="flow-body">
-      ${
-        previous
-          ? `<div class="shot-receipt"><div class="taste-receipt">${badge}</div><button data-share="${previous.id}">${icon('share', 15)} ${t('Share', '공유')}</button>${d.pendingId === previous.id ? `<button data-undo="${previous.id}">${t('Undo', '취소')}</button>` : ''}</div>
-        ${balanced && justFinishedId === previous.id ? '' : `<h2>${t('How was the next shot?', '이대로 다시 뽑은 샷은요?')}</h2>`}`
-          : ''
-      }
-      ${balanced && justFinishedId === previous.id ? `<details class="another-pull"><summary>${t('Log another shot', '한 잔 더 기록하기')}${icon('down', 15)}</summary>${tasteChoices()}</details>` : tasteChoices()}
-    </div>
-    ${shotDetails(d, previous)}
+    previous = findShot(d.fromId);
+  const finished = previous && previous.taste === 'balanced' && justFinishedId === previous.id;
+  const bean = item('bean')?.name;
+  return `<article class="calculator" id="taste-panel" tabindex="-1">
+    <header class="calc-title"><div><h1>${previous ? t('Next shot', '다음 샷') : t('Shot calculator', '샷 계산기')}</h1><p>${bean ? esc(bean) : previous ? t('Based on your last espresso.', '직전 샷에서 이어지는 레시피예요.') : t('Measure your espresso, then choose its taste.', '방금 뽑은 샷의 수치를 넣고 맛을 고르세요.')}</p></div><div class="coffee-still" aria-hidden="true"></div></header>
+    ${previous ? previousShot(previous, d) : ''}
+    ${
+      finished
+        ? `<button class="primary new-measure" data-act="another">${icon('plus', 16)}${t('Measure another shot', '다음 샷 측정하기')}</button>`
+        : `<form id="measure-form">
+      ${meter(d)}
+      <div class="setup-strip">${grindEntry(d)}${shotDetails()}</div>
+      ${tasteChoices(validOutput(d))}
+    </form>`
+    }
   </article>`;
 }
 function nextNumber() {
   return (state.shots.at(-1)?.number || 0) + 1;
-}
-
-function recipeFields(d, locked = false) {
-  const g = item('grinder'),
-    m = item('machine');
-  const closed = ['auto', 'capsule'].includes(m?.brew);
-  return `<div class="recipe-fields">${Object.entries(metricNames())
-    .filter(([k]) => !closed || k !== 'grind' || !!g)
-    .filter(([k]) => m?.brew !== 'capsule' || k !== 'dose')
-    .map(([k, v]) => {
-      const numeric = k !== 'grind' || (g?.type === 'stepped' && g.min != null && g.max != null && g.step > 0);
-      const attrs =
-        k !== 'grind'
-          ? 'min="0.1" max="1000" step="any"'
-          : numeric
-            ? `min="${g.min}" max="${g.max}" step="${g.step}"`
-            : 'maxlength="24"';
-      return `<label class="metric"><span>${icon(metricIcons[k], 15)} ${v}</span><div><input aria-label="${v}" data-metric="${k}" ${numeric ? 'type="number" inputmode="decimal"' : 'type="text"'} ${attrs} ${locked ? 'readonly' : ''} placeholder="—" value="${esc(d[k])}">${units[k] ? `<b>${units[k]}</b>` : ''}</div></label>`;
-    })
-    .join(
-      '',
-    )}</div><div class="ratio"><span>${t('Brew ratio', '추출 비율')}</span><strong data-ratio>${ratio(d)}</strong></div>`;
 }
 
 function timelineRow(s) {
@@ -254,14 +301,10 @@ function go(where, scroll = true) {
 }
 function logShot(taste) {
   if (!Object.hasOwn(tastes, taste) || performance.now() - lastTasteTap < 500) return;
-  for (const input of document.querySelectorAll('.shot-details input')) {
-    if (!input.validity.valid) {
-      input.closest('details').open = true;
-      input.reportValidity();
-      return;
-    }
-  }
+  const form = $('#measure-form');
+  if (!form || !form.reportValidity()) return;
   const d = activeDraft();
+  if (!validOutput(d)) return;
   const shot = {
     id: uid(),
     number: nextNumber(),
@@ -291,7 +334,7 @@ function logShot(taste) {
 }
 
 function focusResult() {
-  const panel = $('#taste-panel');
+  const panel = $('#result-ticket') || $('#taste-panel');
   if (panel) {
     panel.tabIndex = -1;
     panel.focus({ preventScroll: true });
@@ -317,6 +360,7 @@ function undo(id) {
   const previous = findShot(s.previousShotId);
   if (previous) Object.assign(d, { fromId: previous.id, pendingId: s.previousPendingId, prepared: true });
   for (const k of Object.keys(metricNames())) if (has(s[k])) d[k] = s[k];
+  d.measurementDraft = true;
   state.drafts[contextKey()] = d;
   lastTasteTap = -Infinity;
   keepDetailsOpen = false;
@@ -469,8 +513,16 @@ document.addEventListener('click', (e) => {
   if (!b || b.disabled) return;
   const a = b.dataset;
   if (a.tab) go(a.tab);
-  else if (a.taste) logShot(a.taste);
-  else if (a.pick) {
+  else if (a.act === 'another') {
+    justFinishedId = null;
+    render();
+    $('#measure-form input')?.focus();
+  } else if (a.actual) {
+    const input = $('[data-metric="yield"]');
+    input.value = a.actual;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    $('.taste-key')?.focus();
+  } else if (a.pick) {
     pickerKey = a.pick;
     keepDetailsOpen = !!$('.shot-details')?.open;
     if (a.pick === 'bean' && !state.beans.length) sheet(t('Add beans', '원두 추가'), customForm('bean'), 'custom');
@@ -528,12 +580,50 @@ document.addEventListener('input', (e) => {
     d[key] = input.value;
     (d.edited ??= {})[key] = input.value;
     persist();
-    for (const duplicate of document.querySelectorAll(`[data-metric="${key}"]`))
-      if (duplicate !== input) duplicate.value = input.value;
-    document.querySelectorAll('[data-ratio]').forEach((n) => (n.textContent = ratio(draft())));
+    syncReadings(d);
   }
 });
+function syncReadings(d) {
+  const ratioText = $('[data-ratio]'),
+    marker = $('[data-marker]');
+  if (ratioText) ratioText.textContent = ratio(d);
+  const flow = $('[data-flow]');
+  if (flow) flow.textContent = meanFlow(d);
+  if (marker) {
+    const pos = ratioPosition(d);
+    marker.hidden = pos === null;
+    if (pos !== null) marker.style.left = pos + '%';
+  }
+  const enabled = validOutput(d);
+  for (const key of document.querySelectorAll('.taste-key')) key.disabled = !enabled;
+  const help = $('#entry-help');
+  if (help)
+    help.textContent = enabled
+      ? t('Tap a taste to calculate', '맛을 누르면 계산돼요')
+      : t('Enter the yield first', '추출량을 먼저 입력하세요');
+  const confirm = $('[data-actual]');
+  if (confirm) confirm.hidden = has(d.yield);
+}
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || !e.target.matches('#measure-form input')) return;
+  e.preventDefault();
+  if (!e.target.reportValidity()) return;
+  const inputs = [...document.querySelectorAll('.scale-cell input')],
+    idx = inputs.indexOf(e.target);
+  if (idx >= 0 && idx < inputs.length - 1) inputs[idx + 1].focus();
+  else if (!validOutput(activeDraft())) $('[data-metric="yield"]').focus();
+  else {
+    e.target.blur();
+    $('.taste-key')?.focus();
+  }
+});
+
 document.addEventListener('submit', (e) => {
+  if (e.target.id === 'measure-form') {
+    e.preventDefault();
+    if (e.submitter?.name === 'taste') logShot(e.submitter.value);
+    return;
+  }
   if (e.target.id !== 'custom-form') return;
   e.preventDefault();
   let selected = false;
