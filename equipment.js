@@ -1,0 +1,100 @@
+import {machines} from './data/machines.js';
+import {grinders} from './data/grinders.js';
+import {state,t,esc,label,uid,persist} from './store.js';
+import {icon} from './visuals.js';
+const category = key => ({machine:t('Machine','머신'),grinder:t('Grinder','그라인더'),bean:t('Beans','원두')})[key];
+const all = key => key === 'machine' ? [...state.customMachines,...machines] : key === 'grinder' ? [...state.customGrinders,...grinders] : state.beans;
+const item = key => all(key).find(i => i.id === state[key+'Id']);
+const titles = {machine:'machine',grinder:'grinder',bean:'bean'};
+const brewLabels = () => ({semi:t('Portafilter machine','반자동 머신'),lever:t('Manual lever','수동 레버'),auto:t('Bean-to-cup','전자동 머신'),capsule:t('Capsule','캡슐 머신')});
+const basketLabels = () => ({unknown:t('Not sure','모르겠어요'),pressurized:t('Dual-wall / pressurized','이중벽 / 가압'),unpressurized:t('Single-wall / unpressurized','단일벽 / 비가압')});
+const typeLabels = () => ({stepped:t('Stepped dial','클릭식'),stepless:t('Stepless dial','무단 조절식'),compound:t('Multi-part dial','복합 눈금'),generic:t('Other scale','기타 눈금')});
+const optionList = (obj,value) => Object.entries(obj).map(([k,v])=>`<option value="${esc(k)}" ${k===value?'selected':''}>${esc(v)}</option>`).join('');
+const controlsKo = {'Dose':'도징량','Shot volume':'추출량','Brew temperature':'추출 온도','Pre-infusion':'프리인퓨전','Aroma strength':'커피 강도','Grind size':'분쇄도','Pressure profile':'압력 프로파일','Pre-infusion power':'프리인퓨전 출력','Tamp setting':'탬핑 설정','Espresso ratio':'추출 비율','Brew pressure limit':'추출 압력 제한','Flow rate':'유량','Boiler temperature preset':'보일러 온도 단계','Pre-brewing':'사전 적심','Lever pressure':'레버 압력','Kettle temperature':'물 온도','Brew head preheat':'추출부 예열','Capsule choice':'캡슐 선택'};
+function gearName(key) {
+  return label(item(key)) || (key==='bean'?t('Unnamed beans','이름 없는 원두'):t('Unspecified','미지정'));
+}
+function setupView() {
+  const m = item('machine');
+  return `<section class="page-intro"><div class="eyebrow">${icon('gear',16)} ${t('YOUR WORKBENCH','나의 작업대')}</div>
+    <h1>${t('My setup','내 장비와 원두')}</h1><p>${t('Pick your equipment once for advice that matches its controls.','내 장비를 한 번 선택하면 실제로 조절할 수 있는 값에 맞춰 안내해요.')}</p></section>
+    <div class="setup-grid">${['machine','grinder','bean'].map(k=>{
+      const obj=item(k), customAuto=m?.brew==='auto'&&state.customMachines.includes(m);
+      const locked=k==='grinder'&&m?.fixedGrinder&&!customAuto;
+      const desc=k==='grinder'?obj?.scale:k==='machine'?brewLabels()[obj?.brew]:obj?.roast?roastNames()[obj.roast]:'';
+      return `<section class="panel gear-card"><div class="gear-icon">${icon(titles[k],27)}</div><div class="kicker">${category(k)}</div><h2>${esc(locked&&!obj?t('Capsule coffee','캡슐 커피'):gearName(k))}</h2>
+        ${desc?`<p>${esc(desc)}</p>`:''}
+        ${obj?.controls?.length?`<div class="tags">${obj.controls.map(c=>`<span>${esc(t(c,controlsKo[c]||c))}</span>`).join('')}</div>`:''}
+        ${obj?.notes?`<details><summary>${t('Model notes','모델 설명 (영어)')}</summary><p>${esc(obj.notes)}</p></details>`:''}
+        ${obj?.source?`<a class="source" target="_blank" rel="noopener noreferrer" href="${esc(obj.source)}">${t('Manufacturer guide','제조사 자료')} ${icon('external',14)}</a>`:''}
+        ${locked?`<span class="muted">${t('Paired with this machine','머신에 포함되어 있어요')}</span>`:`<button class="soft gear-pick" data-pick="${k}">${icon(obj?'edit':'plus',16)} ${obj?t('Change','변경'):t('Choose','선택')} ${category(k)}</button>`}</section>`;
+    }).join('')}</div>
+    ${m?.brew==='capsule'||m?.brew==='auto'?'':`<div class="panel basket-panel"><div><h3>${t('Basket in use','현재 사용하는 바스켓')}</h3><p>${t('Basket pressure changes how to interpret shot time.','가압 여부에 따라 추출 시간을 다르게 해석해요.')}</p></div><select aria-label="${t('Basket in use','사용하는 바스켓')}" id="basket">${optionList(basketLabels(),state.basket)}</select></div>`}
+    <button class="primary" data-tab="lab">${icon('lab',18)} ${t('Back to dial-in','샷 조절로 돌아가기')}</button>`;
+}
+function roastNames() {return {unknown:t('Unspecified','미지정'),light:t('Light roast','약배전'),medium:t('Medium roast','중배전'),dark:t('Dark roast','강배전')};}
+function pickerBody(k) {
+  return `<label class="search-box">${icon('search',19)}<input id="catalog-search" type="search" autocomplete="off" placeholder="${k==='bean'?t('Find saved beans','저장한 원두 찾기'):t('Search brand or model','브랜드 또는 모델 검색')}"></label>
+    <div class="picker-list" id="choices">${choices(k,'')}</div>
+    <button class="soft full" data-new="${k}">${icon('plus',17)} ${k==='bean'?t('Add beans','원두 추가'):t('Add my own model','직접 모델 등록')}</button>`;
+}
+const normalize = value => value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').normalize('NFC').replace(/[^\p{L}\p{N}]/gu,'');
+function choices(k,q) {
+  const term=normalize(q);
+  const candidates=all(k).filter(x=>normalize(`${label(x)} ${x.id} ${x.brand==='Breville'?'Sage':''}`).includes(term));
+  const unset=k==='bean'?t('Unnamed beans','이름 없는 원두'):t('Unspecified','미지정');
+  const buttons=candidates.map(x=>`<button class="choice" data-set="${k}" data-id="${esc(x.id)}"><span><strong>${esc(label(x))}</strong>${k!=='bean'?`<small>${esc(k==='machine'?(brewLabels()[x.brew]||''):(x.scale||''))}</small>`:''}</span>${icon(x.id===state[k+'Id']?'check':'right',16)}</button>`).join('');
+  return buttons+(!term?`<button class="choice" data-set="${k}" data-id="${k==='bean'?'house':''}">${unset}${icon('right',16)}</button>`:'')||`<p class="empty-choice">${t('No matching model. Add yours below.','검색 결과가 없어요. 아래에서 직접 추가하세요.')}</p>`;
+}
+function selectGear(k,id) {
+  if(k==='grinder' && item('machine')?.brew==='auto' && state.customMachines.includes(item('machine'))) item('machine').builtIn=id;
+  if (k==='machine' && state.machineId!==id) {
+    const prev = item('machine'), next=all(k).find(x=>x.id===id);
+    if(next?.builtIn) state.grinderId=next.builtIn;
+    else if(next?.fixedGrinder || prev?.fixedGrinder || (prev?.builtIn && prev.builtIn===state.grinderId)) state.grinderId='';
+    state.basket=state.baskets[id] || (['pressurized','unpressurized'].includes(next?.basket)?next.basket:'unknown');
+  }
+  state[k+'Id']=id;
+  persist();
+}
+function customForm(k) {
+  const input=(key,title,options='')=>`<label class="form-row">${title}<input name="${key}" ${options}></label>`;
+  return `<form id="custom-form" data-kind="${k}">
+    ${input('name',k==='bean'?t('Bean or blend name','원두 또는 블렌드 이름'):t('Brand and model','브랜드와 모델명'),'required maxlength="80" autocomplete="off"')}
+    ${k==='bean'?`<label class="form-row">${t('Roast','배전도')}<select name="roast">${optionList(roastNames(),'unknown')}</select></label>`:''}
+    ${k==='machine'?`<label class="form-row">${t('Machine type','머신 유형')}<select name="brew">${optionList(brewLabels(),'semi')}</select></label>
+    <label class="check-row"><input type="checkbox" name="volume" checked>${t('I can adjust the amount in the cup','추출량을 조절할 수 있어요')}</label>`:''}
+    ${k==='grinder'?`<label class="form-row">${t('Dial type','조절 방식')}<select name="type">${optionList(typeLabels(),'generic')}</select></label>
+      ${input('scale',t('Dial markings (optional)','눈금 표기 (선택)'),'maxlength="60" placeholder="1–40, 1.2.3, …"')}
+      <div id="numeric-scale" hidden><label class="form-row">${t('Finer direction','더 곱게 가는 방향')}<select name="finer">${optionList({unknown:t('Not sure','모르겠어요'),lower:t('Lower number','작은 숫자'),higher:t('Higher number','큰 숫자')},'unknown')}</select></label>
+      <div class="form-trio">${[['min',t('Minimum','최솟값')],['max',t('Maximum','최댓값')],['step',t('One click','한 클릭 간격')]].map(([id,title])=>input(id,title,'type="number" step="any" placeholder="—"')).join('')}</div></div>`:''}
+    <button class="primary full">${icon('check',17)} ${t('Save and use','저장하고 사용')}</button>
+    </form>`;
+}
+function saveCustom(k,form) {
+  const data=new FormData(form);
+  const name=String(data.get('name')||'').trim();
+  if (!name) {form.elements.name.setCustomValidity(t('Enter a name.','이름을 입력하세요.'));form.reportValidity();return false;}
+  const obj={id:uid(),name};
+  if(k==='machine') {
+    obj.brew=data.get('brew');obj.basket='unknown';obj.controls=data.has('volume')?['Shot volume']:[];
+    obj.fixedGrinder=['capsule','auto'].includes(obj.brew);
+    state.customMachines.push(obj);
+  } else if(k==='grinder') {
+    obj.type=data.get('type');obj.scale=String(data.get('scale')||'').trim();
+    obj.finer=obj.type==='stepped'?data.get('finer'):'unknown';
+    if(obj.type==='stepped') {
+      for (const key of ['min','max','step']) if(data.get(key)!=='') obj[key]=Number(data.get(key));
+      if ((obj.min!=null && obj.max!=null && obj.min>=obj.max) || (obj.step!=null && obj.step<=0)) {
+        const el=form.elements[obj.step!=null && obj.step<=0?'step':'max'];
+        el.setCustomValidity(t('Check the dial limits and click size.','눈금 범위와 클릭 간격을 확인하세요.'));form.reportValidity();return false;
+      }
+    }
+    state.customGrinders.push(obj);
+  } else {obj.roast=data.get('roast');state.beans.push(obj);}
+  selectGear(k,obj.id);
+  return true;
+}
+
+export { machines, grinders, category, item, gearName, setupView, pickerBody, choices, selectGear, customForm, saveCustom, basketLabels };
+
